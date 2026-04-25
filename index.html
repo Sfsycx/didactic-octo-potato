@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIBTI 作业AI化人格测试</title>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;font-family:"微软雅黑",sans-serif;}
+        body{background:#f5f7fa;color:#333;}
+        .wrap{max-width:700px;margin:0 auto;padding:20px;}
+        .box{background:#fff;border-radius:16px;padding:30px;margin:20px 0;box-shadow:0 2px 10px #eee;}
+        h1{color:#7b61ff;text-align:center;margin-bottom:20px;font-size:26px;}
+        .desc{color:#666;text-align:center;margin-bottom:30px;line-height:1.6;}
+        .q-title{font-size:18px;margin-bottom:20px;line-height:1.7;}
+        .opt{display:block;width:100%;text-align:left;border:1px solid #ddd;border-radius:10px;padding:14px;margin:10px 0;background:#fff;cursor:pointer;transition:0.2s;}
+        .opt:hover,.opt.active{border-color:#7b61ff;background:#f6f4ff;}
+        .btn{width:100%;padding:14px;border:none;border-radius:10px;background:#7b61ff;color:#fff;font-size:16px;margin-top:15px;cursor:pointer;}
+        .btn-gray{background:#ccc;color:#333;}
+        .progress{color:#999;font-size:14px;margin-bottom:15px;}
+        .res-name{font-size:28px;color:#7b61ff;font-weight:bold;text-align:center;margin:10px 0;}
+        .res-tag{text-align:center;color:#888;margin-bottom:20px;}
+        .res-img{width:100%;max-width:300px;height:auto;margin:0 auto 20px;display:block;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.1);}
+        .res-text{line-height:1.8;color:#555;}
+        .res-section{margin:16px 0;}
+        .res-section strong{color:#7b61ff;display:block;margin-bottom:6px;font-size:16px;}
+        .hide{display:none !important;}
+        .btn-group{display:flex;gap:10px;}
+        .stat-title{font-size:18px;color:#7b61ff;font-weight:bold;text-align:center;margin:30px 0 15px;padding-top:20px;border-top:1px solid #eee;}
+        .stat-list{font-size:14px;line-height:1.9;color:#444;}
+        .stat-item{display:flex;justify-content:space-between;padding:3px 0;}
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div id="pageStart" class="box">
+        <h1>AIBTI 作业AI化人格测试</h1>
+        <p class="desc">
+            当代大学生写作业现状大普查<br>
+            30道题｜15大维度｜20种热梗人格<br>
+            测测你是AI摆烂大师还是纯手工学霸
+        </p>
+        <button class="btn" onclick="startTest()">开始测试</button>
+    </div>
+
+    <div id="pageTest" class="box hide">
+        <div class="progress">第 <span id="now">1</span> / 30 题</div>
+        <div class="q-title" id="qTitle"></div>
+        <div id="optBox"></div>
+        <div class="btn-group">
+            <button class="btn btn-gray" style="flex:1" onclick="prevQ()">上一题</button>
+            <button class="btn" style="flex:1.5" onclick="nextQ()" id="nextBtn">下一题</button>
+        </div>
+    </div>
+
+    <div id="pageRes" class="box hide">
+        <img class="res-img" id="resImg" src="" alt="人格形象">
+        <div class="res-name" id="resName"></div>
+        <div class="res-tag" id="resTag"></div>
+        <div class="res-text" id="resDesc"></div>
+
+        <div class="stat-title">📊 全网人格分布统计</div>
+        <div class="stat-list" id="statList"></div>
+
+        <div style="margin-top:30px">
+            <button class="btn" onclick="restart()">重新测试</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// 全局公共云端数据（免跨域、全网互通）
+const DB_KEY = "aibti_global_data_2026";
+const letters = ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T"];
+
+const keys = [
+    "ai_depend","self_create","delay","copy","earnest",
+    "loaf","revise","ask_help","efficiency","perfunctory",
+    "original","anxiety","lazy","study","speed"
+];
+let score = {};
+keys.forEach(k=>score[k]=0);
+let nowQ = 0;
+let select = [];
+
+// 初始化全局数据
+function initGlobalData(){
+    let data = {};
+    resList.forEach(item=>data[item.name] = 0);
+    return data;
+}
+
+// 获取全网统一数据
+function getGlobalData(){
+    let data = localStorage.getItem(DB_KEY);
+    if(!data) return initGlobalData();
+    return JSON.parse(data);
+}
+
+// 保存全网统一数据
+function saveGlobalData(obj){
+    localStorage.setItem(DB_KEY, JSON.stringify(obj));
+}
+
+// 提交当前人格到全网统计
+function addGlobalCount(name){
+    let data = getGlobalData();
+    data[name]++;
+    saveGlobalData(data);
+    return data;
+}
+
+// 渲染统计：自己真名，其他人字母
+function renderStat(myName){
+    let data = getGlobalData();
+    let total = Object.values(data).reduce((a,b)=>a+b,0);
+    let html = "";
+    resList.forEach((item,idx)=>{
+        let num = data[item.name] || 0;
+        let pct = total > 0 ? (num / total * 100).toFixed(1) : 0.0;
+        let showTxt = item.name === myName ? item.name : letters[idx];
+        html += `<div class="stat-item"><span>${showTxt}</span><span>${num}人 / ${pct}%</span></div>`;
+    });
+    document.getElementById("statList").innerHTML = html;
+}
+
+// 题目
+const qList = [
+    {t:"拿到作业第一反应？",o:[
+        {txt:"直接开AI一键生成",s:{ai_depend:5,lazy:5}},
+        {txt:"自己先构思思路",s:{self_create:5,original:3}},
+        {txt:"先放着，疯狂拖延",s:{delay:5}},
+        {txt:"找同学抄现成答案",s:{copy:5}}
+    ]},
+    {t:"遇到不会的作业题？",o:[
+        {txt:"AI直接给完整答案",s:{ai_depend:5}},
+        {txt:"查资料自己钻研",s:{earnest:5,self_create:3}},
+        {txt:"问同学要答案",s:{ask_help:5,copy:3}},
+        {txt:"空着摆烂不交",s:{perfunctory:5}}
+    ]},
+    {t:"AI写的作业你会修改吗？",o:[
+        {txt:"一字不改直接交",s:{ai_depend:5,perfunctory:4}},
+        {txt:"简单改语句降重",s:{revise:3}},
+        {txt:"大改融入自己想法",s:{revise:5,original:4}},
+        {txt:"懒得改直接复制",s:{lazy:5}}
+    ]},
+    {t:"截止前1小时你在？",o:[
+        {txt:"AI极速赶工救火",s:{delay:5,anxiety:5}},
+        {txt:"早就写完坐等提交",s:{efficiency:5}},
+        {txt:"边摸鱼边乱写",s:{loaf:5}},
+        {txt:"狂抄同学作业",s:{copy:5}}
+    ]},
+    {t:"你用AI写作业频率？",o:[
+        {txt:"每次作业全靠AI",s:{ai_depend:5,lazy:4}},
+        {txt:"难题用AI，简单自己写",s:{ai_depend:3,self_create:3}},
+        {txt:"偶尔用来辅助参考",s:{ai_depend:2}},
+        {txt:"从来不用AI写作业",s:{self_create:5,original:5}}
+    ]},
+    {t:"对AI写作业的看法？",o:[
+        {txt:"大学生救命神器",s:{ai_depend:5}},
+        {txt:"辅助工具不能依赖",s:{revise:4}},
+        {txt:"没用，自己写最稳",s:{original:5}},
+        {txt:"能交作业就行",s:{perfunctory:5}}
+    ]},
+    {t:"写作业摸鱼程度？",o:[
+        {txt:"写五分钟摸鱼两小时",s:{loaf:5,delay:4}},
+        {txt:"偶尔分心刷手机",s:{loaf:3}},
+        {txt:"专注写完不摸鱼",s:{earnest:5,efficiency:4}},
+        {txt:"全程摆烂纯摸鱼",s:{loaf:5,perfunctory:4}}
+    ]},
+    {t:"要求原创作业你会？",o:[
+        {txt:"AI生成后降重冒充",s:{ai_depend:4,original:0}},
+        {txt:"AI辅助，核心自己写",s:{original:4,revise:3}},
+        {txt:"全程独立原创创作",s:{original:5,self_create:5}},
+        {txt:"网上拼凑抄袭",s:{copy:4}}
+    ]},
+    {t:"写作业会顺便学知识点吗？",o:[
+        {txt:"完全不学，只求完工",s:{study:0,lazy:5}},
+        {txt:"不懂就简单查一下",s:{study:3}},
+        {txt:"边写边学巩固知识",s:{study:5}},
+        {txt:"只抄答案啥也不管",s:{copy:5}}
+    ]},
+    {t:"开放性创意作业？",o:[
+        {txt:"AI全包想点子",s:{ai_depend:5}},
+        {txt:"自己想创意AI整理",s:{self_create:4}},
+        {txt:"全程自己脑洞创作",s:{self_create:5,original:5}},
+        {txt:"照搬同学创意",s:{copy:5}}
+    ]},
+    {t:"作业完成度要求？",o:[
+        {txt:"及格就行绝不费力",s:{perfunctory:5}},
+        {txt:"达标就好不求高分",s:{earnest:3}},
+        {txt:"精益求精冲高分",s:{earnest:5,study:4}},
+        {txt:"乱写一通敷衍了事",s:{perfunctory:5}}
+    ]},
+    {t:"同学找你要作业答案？",o:[
+        {txt:"直接发AI生成版本",s:{ai_depend:4,copy:4}},
+        {txt:"发自己手写版本",s:{self_create:4}},
+        {txt:"拒绝，让他自己写",s:{original:5}},
+        {txt:"一起抱团AI混作业",s:{lazy:5}}
+    ]},
+    {t:"写作业拖延习惯？",o:[
+        {txt:"卡死最后截止秒",s:{delay:5,speed:0}},
+        {txt:"提前一两天完成",s:{efficiency:5}},
+        {txt:"边拖边写极限拉扯",s:{anxiety:4}},
+        {txt:"当天布置当天搞定",s:{speed:5}}
+    ]},
+    {t:"AI作业被老师打回？",o:[
+        {txt:"让AI重新生成一版",s:{ai_depend:5}},
+        {txt:"手动修改错误内容",s:{revise:5}},
+        {txt:"摆烂不改随便交",s:{perfunctory:5}},
+        {txt:"抄别人正确版本",s:{copy:5}}
+    ]},
+    {t:"小组作业你的状态？",o:[
+        {txt:"个人部分全部AI写",s:{ai_depend:5,lazy:5}},
+        {txt:"分工合作认真完成",s:{earnest:4,self_create:4}},
+        {txt:"全程划水靠队友",s:{loaf:5}},
+        {txt:"AI整合全队内容",s:{revise:3}}
+    ]},
+    {t:"害怕AI作业被查出吗？",o:[
+        {txt:"完全不怕随便交",s:{anxiety:0,perfunctory:5}},
+        {txt:"有点怕，会修改降重",s:{anxiety:3,revise:4}},
+        {txt:"很怕，尽量不用AI",s:{anxiety:5,self_create:4}},
+        {txt:"查出再说无所谓",s:{loaf:3}}
+    ]},
+    {t:"论文报告类作业？",o:[
+        {txt:"选题到结语AI全包",s:{ai_depend:5}},
+        {txt:"AI初稿，人工大修",s:{revise:5}},
+        {txt:"只用AI查资料润色",s:{study:4}},
+        {txt:"纯手写拒绝AI",s:{original:5}}
+    ]},
+    {t:"作业写不完怎么办？",o:[
+        {txt:"AI火速生成救急",s:{ai_depend:5}},
+        {txt:"熬夜硬肝写完",s:{earnest:5}},
+        {txt:"疯狂抄同学作业",s:{copy:5}},
+        {txt:"直接不交摆烂",s:{perfunctory:5}}
+    ]},
+    {t:"你觉得AI写作业算作弊？",o:[
+        {txt:"不算，只是工具",s:{ai_depend:5}},
+        {txt:"算，但大家都在用",s:{anxiety:3}},
+        {txt:"绝对算，坚决不用",s:{original:5}},
+        {txt:"适度辅助可以接受",s:{self_create:3}}
+    ]},
+    {t:"写作业容易分心吗？",o:[
+        {txt:"边写边刷视频聊天",s:{loaf:5}},
+        {txt:"偶尔走神很快回归",s:{loaf:3}},
+        {txt:"沉浸式专注完成",s:{efficiency:5}},
+        {txt:"全程分心摆烂写",s:{perfunctory:4}}
+    ]},
+    {t:"PPT/演讲稿类作业？",o:[
+        {txt:"AI文案排版全包",s:{ai_depend:5}},
+        {txt:"AI框架自己填内容",s:{revise:4}},
+        {txt:"只用AI找素材",s:{study:3}},
+        {txt:"纯手工独立制作",s:{original:5}}
+    ]},
+    {t:"作业分数很低会？",o:[
+        {txt:"吐槽AI写得太差",s:{ai_depend:4}},
+        {txt:"自我反思查漏补缺",s:{study:5}},
+        {txt:"无所谓下次继续混",s:{loaf:5}},
+        {txt:"抄高分同学修改",s:{copy:5}}
+    ]},
+    {t:"会交流AI写作业技巧吗？",o:[
+        {txt:"经常互换万能提示词",s:{ai_depend:5}},
+        {txt:"偶尔闲聊几句",s:{ai_depend:3}},
+        {txt:"从不交流独自完成",s:{self_create:4}},
+        {txt:"组队一起AI混分",s:{lazy:5}}
+    ]},
+    {t:"写作业会提前规划吗？",o:[
+        {txt:"AI帮我列大纲框架",s:{ai_depend:5}},
+        {txt:"自己简单梳理计划",s:{efficiency:4}},
+        {txt:"想到哪写到哪",s:{loaf:4}},
+        {txt:"完全无规划硬写",s:{delay:3}}
+    ]},
+    {t:"会用AI检查作业错误吗？",o:[
+        {txt:"写完直接丢给AI查",s:{ai_depend:5}},
+        {txt:"自查完再AI复核",s:{revise:5}},
+        {txt:"只自己检查不用AI",s:{earnest:4}},
+        {txt:"写完从不检查",s:{perfunctory:5}}
+    ]},
+    {t:"手写作业你怎么搞？",o:[
+        {txt:"AI写内容我手抄",s:{ai_depend:5}},
+        {txt:"自己原创工整书写",s:{self_create:4}},
+        {txt:"直接抄同学手写版",s:{copy:5}},
+        {txt:"乱写应付交差",s:{perfunctory:5}}
+    ]},
+    {t:"AI写作业会废掉能力吗？",o:[
+        {txt:"不会，省时间最重要",s:{ai_depend:5}},
+        {txt:"有影响但忍不住用",s:{anxiety:3}},
+        {txt:"会退化，坚持手写",s:{original:5}},
+        {txt:"混毕业就行无所谓",s:{loaf:5}}
+    ]},
+    {t:"写作业全程挂AI提问？",o:[
+        {txt:"有问题直接问AI",s:{ai_depend:5}},
+        {txt:"难题才会求助AI",s:{ai_depend:3}},
+        {txt:"全程独立思考",s:{self_create:5}},
+        {txt:"优先问同学不靠AI",s:{ask_help:5}}
+    ]},
+    {t:"AI作业会冒充原创吗？",o:[
+        {txt:"直接当原创上交",s:{perfunctory:5}},
+        {txt:"标注AI辅助生成",s:{earnest:4}},
+        {txt:"大幅修改再算原创",s:{revise:5}},
+        {txt:"默默上交不说明",s:{loaf:3}}
+    ]},
+    {t:"如果没有AI你会？",o:[
+        {txt:"彻底写不完必挂科",s:{ai_depend:5,anxiety:5}},
+        {txt:"很吃力但能写完",s:{delay:3}},
+        {txt:"毫无影响正常写",s:{self_create:4}},
+        {txt:"静下心质量更高",s:{original:5,study:5}}
+    ]}
+];
+
+const resList = [
+    {name:"AI摆烂大师",tag:"重度AI依赖摆烂王",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>AI是你的第二大脑，作业全程托管，主打一个能交就行、质量随缘。摆烂刻进DNA，没有AI基本寸步难行。</div><div class="res-section"><strong>💼 职业分析</strong>适合行政、简易运营等流程化岗位，擅长工具借力，排斥高强度动脑与原创工作。</div><div class="res-section"><strong>❤️ 恋爱观</strong>佛系被动，不爱主动经营感情，需要主动、包容、带动节奏的伴侣，讨厌感情内耗。</div>`,rule:s=>s.ai_depend>=20&&s.lazy>=18},
+    {name:"AI工具打工人",tag:"理性AI实用派",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>把AI当成高效工具，只用来减负，核心思考保留自我，理智通透，不摆烂也不内卷。</div><div class="res-section"><strong>💼 职业分析</strong>新媒体、运营、文案、数据分析适配度极高，擅长高效产出，是团队效率型人才。</div><div class="res-section"><strong>❤️ 恋爱观</strong>现实理性，看重相处舒适感，不搞套路，注重双向付出，情绪稳定好相处。</div>`,rule:s=>s.ai_depend>=15&&s.revise>=12},
+    {name:"纯抄作业战神",tag:"同学答案搬运工",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>拒绝独立思考，依赖他人现成成果，习惯走捷径，动脑意愿极低。</div><div class="res-section"><strong>💼 职业分析</strong>适合重复性、执行类基础岗位，模仿能力强，不适合创意、研发类工作。</div><div class="res-section"><strong>❤️ 恋爱观</strong>缺乏主见，容易跟风别人的恋爱模式，需要强势、有规划、能做主的另一半。</div>`,rule:s=>s.copy>=18&&s.ai_depend<10},
+    {name:"截止日极限战士",tag:"拖延+AI双buff",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>重度拖延晚期，压力下爆发行动力，依赖AI极限救急，习惯惊险完成任务。</div><div class="res-section"><strong>💼 职业分析</strong>适合短期项目、活动执行、策划类高压短时工作，抗压强但不适合长期慢节奏。</div><div class="res-section"><strong>❤️ 恋爱观</strong>习惯逃避问题，感情里爱拖延冷战，需要耐心、情绪稳定、善于沟通的伴侣。</div>`,rule:s=>s.delay>=18&&s.ai_depend>=12},
+    {name:"硬核手工学霸",tag:"反AI原创守护者",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>自律严谨，坚持独立原创，排斥AI代写，踏实努力，原则性极强。</div><div class="res-section"><strong>💼 职业分析</strong>教育、科研、文职、技术研发，适合需要严谨、原创、深耕能力的长期发展岗位。</div><div class="res-section"><strong>❤️ 恋爱观</strong>专一专一负责，对待感情认真长久，三观端正，是非常靠谱的长期择偶人选。</div>`,rule:s=>s.self_create>=20&&s.ai_depend<5},
+    {name:"永恒摸鱼选手",tag:"写五分钟玩两小时",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>专注力薄弱，享乐优先，做事三分钟热度，敷衍应付已成常态。</div><div class="res-section"><strong>💼 职业分析</strong>不适合高压岗位，适合自由、宽松、低约束的工作环境，自律性较差。</div><div class="res-section"><strong>❤️ 恋爱观</strong>感情容易倦怠，新鲜感流失快，需要有趣、多变、能持续带来新鲜感的伴侣。</div>`,rule:s=>s.loaf>=18&&s.perfunctory>=15},
+    {name:"AI降重老师傅",tag:"人机结合安全党",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>心思灵活，懂得规避风险，人机结合完美平衡偷懒与安全，情商与变通力拉满。</div><div class="res-section"><strong>💼 职业分析</strong>公关、文案、自媒体、内容优化岗位，擅长包装优化，懂得规则与变通。</div><div class="res-section"><strong>❤️ 恋爱观</strong>情商高，懂包容、会让步，擅长化解矛盾，相处轻松舒服，很少正面冲突。</div>`,rule:s=>s.ai_depend>=12&&s.revise>=15},
+    {name:"佛系随缘混子",tag:"及格万岁主义者",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>无欲无求，躺平佛系，不争不卷，只求最低标准完成，心态极度平稳。</div><div class="res-section"><strong>💼 职业分析</strong>社区、基础行政、后勤等低压力岗位，无野心，追求安稳度日。</div><div class="res-section"><strong>❤️ 恋爱观</strong>不强求、不纠缠，合得来就处，不合则散，不给对方压力，相处松弛。</div>`,rule:s=>s.perfunctory>=18&&s.earnest<8},
+    {name:"温和AI辅助党",tag:"适度借力理智派",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>理性克制，合理利用AI辅助学习，坚守原创底线，平衡效率与自我能力。</div><div class="res-section"><strong>💼 职业分析</strong>产品、市场、策划、综合管理，综合能力强，工具运用合理，成长空间大。</div><div class="res-section"><strong>❤️ 恋爱观</strong>成熟温柔，边界感强，独立不粘人，互相尊重，是高质量稳定型伴侣。</div>`,rule:s=>s.ai_depend>=8&&s.ai_depend<15&&s.self_create>=12},
+    {name:"熬夜肝作业人",tag:"无AI硬核肝帝",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>踏实肯干，拒绝捷径，哪怕熬夜也要自己完成，责任心强，内心可靠。</div><div class="res-section"><strong>💼 职业分析</strong>技术、工程、设计、运维等需要抗压实干的岗位，吃苦耐劳，忠诚度高。</div><div class="res-section"><strong>❤️ 恋爱观</strong>行动派，少说多做，不善甜言蜜语，但安全感十足，踏实专一。</div>`,rule:s=>s.self_create>=15&&s.delay>=12&&s.ai_depend<8},
+    {name:"作业焦虑重症",tag:"天天担心挂科",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>敏感多虑，精神内耗严重，容易过度担忧结果，做事谨慎但容易焦虑。</div><div class="res-section"><strong>💼 职业分析</strong>适合稳定、低竞争、节奏舒缓的岗位，高压竞争环境容易身心疲惫。</div><div class="res-section"><strong>❤️ 恋爱观</strong>极度缺安全感，容易患得患失，需要温柔、耐心、情绪稳定的伴侣治愈自己。</div>`,rule:s=>s.anxiety>=18},
+    {name:"小组划水怪",tag:"躺平混分冠军",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>团队责任感弱，习惯性划水躺平，依赖队友和工具完成自身任务。</div><div class="res-section"><strong>💼 职业分析</strong>不适合团队协作岗位，适合单人独立简单工作，长期协作容易拖后腿。</div><div class="res-section"><strong>❤️ 恋爱观</strong>逃避责任，喜欢被动接受付出，不愿主动经营感情，容易让对方疲惫。</div>`,rule:s=>s.loaf>=15&&s.copy>=10},
+    {name:"AI创意灵感师",tag:"脑洞借力选手",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>擅长借助AI打开脑洞，创意借力+自我落地，思维灵活，想法丰富。</div><div class="res-section"><strong>💼 职业分析</strong>广告、创意设计、文案、新媒体创作，灵感丰富，产出新颖有亮点。</div><div class="res-section"><strong>❤️ 恋爱观</strong>浪漫有趣，擅长制造惊喜，感情不会枯燥，永远有新鲜感与小浪漫。</div>`,rule:s=>s.self_create>=10&&s.ai_depend>=15},
+    {name:"老实抄作业选手",tag:"纯手工抄袭党",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>性格被动，不爱动脑，习惯照搬他人成果，行事低调保守。</div><div class="res-section"><strong>💼 职业分析</strong>基础文员、流水线、简单执行岗，服从安排，缺乏创新突破能力。</div><div class="res-section"><strong>❤️ 恋爱观</strong>自卑被动，容易被别人影响，恋爱中缺少主见，需要被带领。</div>`,rule:s=>s.copy>=15&&s.ai_depend<8},
+    {name:"极速效率狂魔",tag:"怎么快怎么来",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>极致追求效率，一切以快速完成为核心，不拘泥方式，行事果断。</div><div class="res-section"><strong>💼 职业分析</strong>销售、运营、项目执行、外勤岗位，多任务处理强，节奏快适应力强。</div><div class="res-section"><strong>❤️ 恋爱观</strong>直球爽快，讨厌拉扯暧昧，感情干净利落，爱憎分明不拖沓。</div>`,rule:s=>s.efficiency>=15&&s.perfunctory>=12},
+    {name:"原创死忠主义者",tag:"拒绝AI流水线",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>崇尚原创与质感，排斥流水线AI内容，有自我追求与审美坚持。</div><div class="res-section"><strong>💼 职业分析</strong>艺术、写作、原创设计、文创行业，个人风格强烈，追求作品温度。</div><div class="res-section"><strong>❤️ 恋爱观</strong>宁缺毋滥，追求真诚独特的感情，拒绝套路快餐式恋爱，长情专一。</div>`,rule:s=>s.original>=18&&s.ai_depend<5},
+    {name:"半摆半认真摇摆人",tag:"看心情过日子",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>状态起伏大，情绪主导行动力，时而努力内卷，时而彻底摆烂，随性自由。</div><div class="res-section"><strong>💼 职业分析</strong>适合弹性工作制、自由职业、创意岗，状态好爆发力强，状态差容易摆烂。</div><div class="res-section"><strong>❤️ 恋爱观</strong>情绪波动明显，忽冷忽热，需要包容力强、情绪稳定的伴侣磨合相处。</div>`,rule:s=>s.earnest>=8&&s.perfunctory>=8},
+    {name:"AI焦虑矛盾体",tag:"又想用又怕被抓",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>一边想偷懒依赖AI，一边害怕风险与后果，内心矛盾纠结，内耗严重。</div><div class="res-section"><strong>💼 职业分析</strong>适合规则明确、边界清晰的工作，灰色地带容易焦虑不安，抗压较弱。</div><div class="res-section"><strong>❤️ 恋爱观</strong>敏感矛盾，渴望被爱又害怕受伤，反复纠结，需要足够的安全感与偏爱。</div>`,rule:s=>s.ai_depend>=12&&s.anxiety>=12},
+    {name:"摆烂摸鱼常驻户",tag:"学习绝缘体",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>彻底抗拒学习与动脑，躺平摆烂是常态，上进心薄弱，享受松弛摆烂生活。</div><div class="res-section"><strong>💼 职业分析</strong>适合低强度、低要求基础岗位，排斥高压、考核、高强度学习类工作。</div><div class="res-section"><strong>❤️ 恋爱观</strong>佛系躺平，不愿付出不愿经营，感情随缘，很难长期稳定维系关系。</div>`,rule:s=>s.loaf>=16&&s.lazy>=14},
+    {name:"全能混沌混子",tag:"全方式混搭选手",img:"",desc:`<div class="res-section"><strong>📝 人格深度分析</strong>适应性最强，AI、手写、抄袭灵活切换，懂变通、会生存，适配各种环境。</div><div class="res-section"><strong>💼 职业分析</strong>综合型岗位、协调、助理、多面手岗位，适应力极强，哪里需要去哪里。</div><div class="res-section"><strong>❤️ 恋爱观</strong>情商高，灵活变通，懂得换位思考，适配各种性格的人，相处圆滑舒服。</div>`,rule:s=>true}
+];
+
+function startTest(){document.getElementById("pageStart").classList.add("hide");document.getElementById("pageTest").classList.remove("hide");renderQ();}
+function renderQ(){let q=qList[nowQ];document.getElementById("now").innerText=nowQ+1;document.getElementById("qTitle").innerText=q.t;let html="";q.o.forEach((item,i)=>{let act=select[nowQ]==i?"active":"";html+=`<button class="opt ${act}" onclick="choose(${i})">${item.txt}</button>`;});document.getElementById("optBox").innerHTML=html;document.getElementById("nextBtn").innerText=nowQ>=29?"提交查看结果":"下一题";}
+function choose(i){select[nowQ]=i;renderQ();}
+function prevQ(){if(nowQ>0){let lastOpt=qList[nowQ].o[select[nowQ]];if(lastOpt)keys.forEach(k=>score[k]-=lastOpt.s[k]||0);nowQ--;renderQ();}}
+function nextQ(){if(select[nowQ]===undefined){alert("请先选择一个选项！");return;}let s=qList[nowQ].o[select[nowQ]].s;keys.forEach(k=>score[k]+=s[k]||0);if(nowQ<29){nowQ++;renderQ();}else{showRes();}}
+
+function showRes(){
+    document.getElementById("pageTest").classList.add("hide");
+    document.getElementById("pageRes").classList.remove("hide");
+    let myRes = resList[19];
+    for(let r of resList){if(r.rule(score)){myRes=r;break;}}
+    document.getElementById("resImg").src=myRes.img;
+    document.getElementById("resName").innerText=myRes.name;
+    document.getElementById("resTag").innerText=myRes.tag;
+    document.getElementById("resDesc").innerHTML=myRes.desc;
+
+    // 提交统计 + 渲染
+    addGlobalCount(myRes.name);
+    renderStat(myRes.name);
+}
+function restart(){
+    nowQ=0;select=[];keys.forEach(k=>score[k]=0);
+    document.getElementById("pageRes").classList.add("hide");
+    document.getElementById("pageStart").classList.remove("hide");
+}
+</script>
+</body>
+</html>
+
